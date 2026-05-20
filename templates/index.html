@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block content %}
+
+<!-- Stats row -->
+<div class="row g-3 mb-4">
+  {% for s in statuses %}
+  <div class="col-6 col-md-4 col-lg-2">
+    <a href="{{ url_for('index', status=s, q=search, view=('week' if group_by_week else '')) }}" class="text-decoration-none">
+      <div class="card stat-card shadow-sm h-100 {% if status_filter == s %}border border-2 border-{{ status_colors[s] }}{% endif %}">
+        <div class="card-body text-center py-3">
+          <div class="fs-2 fw-bold text-{{ status_colors[s] }}">{{ counts.get(s, 0) }}</div>
+          <div class="small text-muted text-capitalize">{{ s }}</div>
+        </div>
+      </div>
+    </a>
+  </div>
+  {% endfor %}
+</div>
+
+<!-- Search + view toggle bar -->
+<div class="d-flex gap-2 mb-3 flex-wrap align-items-center">
+  <form method="GET" action="{{ url_for('index') }}" class="d-flex gap-2 flex-grow-1">
+    <input type="hidden" name="status" value="{{ status_filter }}">
+    <input type="hidden" name="view"   value="{{ 'week' if group_by_week else '' }}">
+    <input type="search" name="q" value="{{ search }}" class="form-control"
+           placeholder="Search company or role…" style="max-width:320px;">
+    <button type="submit" class="btn btn-outline-secondary">Search</button>
+    {% if search %}
+    <a href="{{ url_for('index', status=status_filter, view=('week' if group_by_week else '')) }}"
+       class="btn btn-outline-danger">Clear</a>
+    {% endif %}
+  </form>
+
+  <div class="btn-group ms-auto">
+    <a href="{{ url_for('index', status=status_filter, q=search) }}"
+       class="btn btn-sm btn-outline-secondary {% if not group_by_week %}active{% endif %}">List</a>
+    <a href="{{ url_for('index', status=status_filter, q=search, view='week') }}"
+       class="btn btn-sm btn-outline-secondary {% if group_by_week %}active{% endif %}">By week</a>
+  </div>
+</div>
+
+<!-- Result count -->
+<div class="mb-2 text-muted small">
+  {{ apps|length }} application{{ 's' if apps|length != 1 }}
+  {% if status_filter %} · <a href="{{ url_for('index', q=search, view=('week' if group_by_week else '')) }}">clear status filter</a>{% endif %}
+</div>
+
+<!-- Application table (list view) -->
+{% if not group_by_week %}
+  {% if apps %}
+  <div class="card shadow-sm">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>Company</th>
+            <th>Role</th>
+            <th>Status</th>
+            <th>Applied</th>
+            <th>Last updated</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for a in apps %}
+          <tr>
+            <td class="fw-semibold">{{ a.company }}</td>
+            <td class="text-muted">{{ a.role }}</td>
+            <td><span class="badge bg-{{ status_colors[a.status] }}">{{ a.status }}</span></td>
+            <td class="text-muted small">{{ a.date_applied or '—' }}</td>
+            <td class="text-muted small">{{ a.last_updated[:16] }}</td>
+            <td class="text-end">
+              <a href="{{ url_for('detail', app_id=a.id) }}" class="btn btn-sm btn-outline-secondary">View</a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% else %}
+  <div class="text-center text-muted py-5">
+    <p class="mb-2">No applications found.</p>
+    <a href="{{ url_for('add') }}" class="btn btn-primary">Add one</a>
+  </div>
+  {% endif %}
+
+<!-- Week grouped view -->
+{% else %}
+  {% if weeks %}
+    {% for week_label, week_apps in weeks %}
+    <h6 class="text-muted mt-4 mb-2 fw-semibold">{{ week_label }}
+      <span class="badge bg-light text-dark ms-1">{{ week_apps|length }}</span>
+    </h6>
+    <div class="card shadow-sm mb-3">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <tbody>
+            {% for a in week_apps %}
+            <tr>
+              <td class="fw-semibold">{{ a.company }}</td>
+              <td class="text-muted">{{ a.role }}</td>
+              <td><span class="badge bg-{{ status_colors[a.status] }}">{{ a.status }}</span></td>
+              <td class="text-muted small">{{ a.date_applied or '—' }}</td>
+              <td class="text-end">
+                <a href="{{ url_for('detail', app_id=a.id) }}" class="btn btn-sm btn-outline-secondary">View</a>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endfor %}
+  {% else %}
+  <div class="text-center text-muted py-5">No applications found.</div>
+  {% endif %}
+{% endif %}
+
+{% endblock %}

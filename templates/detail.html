@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="row g-4">
+  <!-- Left: details + update form -->
+  <div class="col-md-7">
+    <div class="card shadow-sm mb-4">
+      <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <span class="fw-semibold">{{ app.company }} — {{ app.role }}</span>
+        <span class="badge bg-{{ status_colors[app.status] }}">{{ app.status }}</span>
+      </div>
+      <div class="card-body">
+        <table class="table table-sm mb-0">
+          <tr><th class="text-muted w-35">Source</th><td>{{ app.source }}</td></tr>
+          <tr><th class="text-muted">Applied</th><td>{{ app.date_applied or '—' }}</td></tr>
+          <tr><th class="text-muted">Last updated</th><td>{{ app.last_updated[:19] }}</td></tr>
+          {% if app.source_url %}
+          <tr><th class="text-muted">URL</th><td><a href="{{ app.source_url }}" target="_blank">{{ app.source_url[:60] }}…</a></td></tr>
+          {% endif %}
+          {% if app.notes %}
+          <tr><th class="text-muted">Notes</th><td>{{ app.notes }}</td></tr>
+          {% endif %}
+        </table>
+      </div>
+    </div>
+
+    <!-- Update form -->
+    <div class="card shadow-sm">
+      <div class="card-header bg-white fw-semibold">Update</div>
+      <div class="card-body">
+        <form method="POST" action="{{ url_for('update', app_id=app.id) }}">
+          <div class="row g-3 mb-3">
+            <div class="col">
+              <label class="form-label">New Status</label>
+              <select name="status" class="form-select">
+                {% for s in statuses %}
+                <option value="{{ s }}" {% if s == app.status %}selected{% endif %}>{{ s }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Notes</label>
+            <textarea name="notes" class="form-control" rows="2">{{ app.notes or '' }}</textarea>
+          </div>
+          <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-primary">Save</button>
+            <a href="{{ url_for('index') }}" class="btn btn-outline-secondary">Back</a>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Delete -->
+    <div class="mt-3 text-end">
+      <form method="POST" action="{{ url_for('delete', app_id=app.id) }}"
+            onsubmit="return confirm('Delete this application?')">
+        <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Right: status history -->
+  <div class="col-md-5">
+    <div class="card shadow-sm">
+      <div class="card-header bg-white fw-semibold">Status History</div>
+      <div class="card-body p-0">
+        {% if history %}
+        <ul class="list-group list-group-flush">
+          {% for h in history %}
+          <li class="list-group-item">
+            <div class="d-flex justify-content-between">
+              <div>
+                <span class="badge bg-secondary me-1">{{ h.old_status or '—' }}</span>
+                <span class="text-muted">→</span>
+                <span class="badge bg-{{ status_colors[h.new_status] }} ms-1">{{ h.new_status }}</span>
+              </div>
+              <small class="text-muted">{{ h.changed_at[:16] }}</small>
+            </div>
+            {% if h.source %}<div class="small text-muted mt-1">via {{ h.source }}</div>{% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="text-muted text-center py-4 mb-0">No status changes yet.</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
