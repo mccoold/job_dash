@@ -129,17 +129,22 @@ def upsert_application_status(
     new_status: str,
     source: str = "email",
     snippet: str | None = None,
+    email_date: str | None = None,
 ):
-    """Update an application's status and log the transition."""
+    """Update an application's status only if the email is newer than the last update."""
     now = datetime.utcnow().isoformat()
     with get_conn() as conn:
-        cur = conn.execute("SELECT status FROM applications WHERE id=?", (app_id,))
+        cur = conn.execute("SELECT status, last_updated FROM applications WHERE id=?", (app_id,))
         row = cur.fetchone()
         if row is None:
             return
         old_status = row["status"]
         if old_status == new_status:
             return
+        # Skip update if this email is older than the last recorded status change
+        if email_date and row["last_updated"]:
+            if email_date[:19] < row["last_updated"][:19]:
+                return
         conn.execute(
             """INSERT INTO status_history (application_id, old_status, new_status, source, snippet)
                VALUES (?,?,?,?,?)""",

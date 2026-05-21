@@ -10,16 +10,24 @@ import database as db
 app = Flask(__name__)
 app.secret_key = "job-tracker-secret"
 
-STATUSES = ["applied", "screening", "interview", "offer", "rejected", "withdrawn"]
+
+@app.template_filter("fmtdate")
+def fmtdate(value: str | None) -> str:
+    """Format any recognisable date string as 'Mon DD, YYYY'."""
+    d = _parse_date(value)
+    return d.strftime("%b %d, %Y") if d else (value or "—")
+
+STATUSES = ["applied", "screening", "interview", "offer", "rejected", "withdrawn", "network conversation"]
 SOURCES  = ["linkedin", "indeed", "email", "manual"]
 
 STATUS_COLORS = {
-    "applied":   "primary",
-    "screening": "info",
-    "interview": "warning",
-    "offer":     "success",
-    "rejected":  "danger",
-    "withdrawn": "secondary",
+    "applied":              "primary",
+    "screening":            "info",
+    "interview":            "warning",
+    "offer":                "success",
+    "rejected":             "danger",
+    "withdrawn":            "secondary",
+    "network conversation": "dark",
 }
 
 
@@ -28,27 +36,46 @@ def inject_globals():
     return {"status_colors": STATUS_COLORS, "statuses": STATUSES}
 
 
-def _week_label(date_str: str | None) -> str:
-    """Return 'Week of Mon DD, YYYY' for a YYYY-MM-DD string, or 'No date'."""
+DATE_FORMATS = [
+    "%Y-%m-%d",
+    "%Y-%d-%m",   # swapped day/month fallback
+    "%m/%d/%Y",
+    "%d/%m/%Y",
+    "%m/%d/%y",
+    "%d/%m/%y",
+    "%Y-%m-%dT%H:%M:%S",
+    "%Y-%m-%dT%H:%M:%SZ",
+    "%B %d, %Y",
+    "%b %d, %Y",
+]
+
+
+def _parse_date(date_str: str | None):
+    """Try multiple formats and return a date object, or None."""
     if not date_str:
+        return None
+    for fmt in DATE_FORMATS:
+        try:
+            return datetime.strptime(date_str[:len(fmt) + 2].strip(), fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
+def _week_label(date_str: str | None) -> str:
+    d = _parse_date(date_str)
+    if not d:
         return "No date"
-    try:
-        d = datetime.strptime(date_str, "%Y-%m-%d").date()
-        monday = d - timedelta(days=d.weekday())
-        return f"Week of {monday.strftime('%b %d, %Y')}"
-    except ValueError:
-        return "No date"
+    monday = d - timedelta(days=d.weekday())
+    return f"Week of {monday.strftime('%b %d, %Y')}"
 
 
 def _week_sort_key(date_str: str | None) -> str:
-    if not date_str:
+    d = _parse_date(date_str)
+    if not d:
         return "9999"
-    try:
-        d = datetime.strptime(date_str, "%Y-%m-%d").date()
-        monday = d - timedelta(days=d.weekday())
-        return monday.isoformat()
-    except ValueError:
-        return "9999"
+    monday = d - timedelta(days=d.weekday())
+    return monday.isoformat()
 
 
 @app.route("/")

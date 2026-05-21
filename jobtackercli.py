@@ -13,7 +13,7 @@ import database as db
 # Formatting helpers
 # ---------------------------------------------------------------------------
 
-STATUS_ORDER = ["applied", "screening", "interview", "offer", "rejected", "withdrawn"]
+STATUS_ORDER = ["applied", "screening", "interview", "offer", "rejected", "withdrawn", "network conversation"]
 
 _COL_WIDTHS = {"id": 5, "company": 22, "role": 26, "status": 12, "date_applied": 12, "last_updated": 19}
 
@@ -158,7 +158,7 @@ def cmd_stats(_args):
 # ---------------------------------------------------------------------------
 
 SOURCES = ["linkedin", "indeed", "email", "manual"]
-STATUSES = ["applied", "screening", "interview", "offer", "rejected", "withdrawn"]
+STATUSES = ["applied", "screening", "interview", "offer", "rejected", "withdrawn", "network conversation"]
 
 
 def build_parser() -> argparse.ArgumentParser:

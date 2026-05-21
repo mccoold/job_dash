@@ -67,8 +67,8 @@
             <td class="fw-semibold">{{ a.company }}</td>
             <td class="text-muted">{{ a.role }}</td>
             <td><span class="badge bg-{{ status_colors[a.status] }}">{{ a.status }}</span></td>
-            <td class="text-muted small">{{ a.date_applied or '—' }}</td>
-            <td class="text-muted small">{{ a.last_updated[:16] }}</td>
+            <td class="text-muted small">{{ a.date_applied | fmtdate }}</td>
+            <td class="text-muted small">{{ a.last_updated | fmtdate }}</td>
             <td class="text-end">
               <a href="{{ url_for('detail', app_id=a.id) }}" class="btn btn-sm btn-outline-secondary">View</a>
             </td>
@@ -101,7 +101,7 @@
               <td class="fw-semibold">{{ a.company }}</td>
               <td class="text-muted">{{ a.role }}</td>
               <td><span class="badge bg-{{ status_colors[a.status] }}">{{ a.status }}</span></td>
-              <td class="text-muted small">{{ a.date_applied or '—' }}</td>
+              <td class="text-muted small">{{ a.date_applied | fmtdate }}</td>
               <td class="text-end">
                 <a href="{{ url_for('detail', app_id=a.id) }}" class="btn btn-sm btn-outline-secondary">View</a>
               </td>

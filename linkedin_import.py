@@ -66,11 +66,17 @@ def import_file(csv_path: Path, dry_run: bool = False):
             skipped += 1
             continue
 
-        # Normalise date to YYYY-MM-DD if LinkedIn gives MM/DD/YYYY
+        # Normalise date to YYYY-MM-DD
+        # LinkedIn exports dates like "3/9/26, 7:15 AM" or "3/9/2026"
         if date and "/" in date:
-            parts = date.split("/")
+            # Strip time component ("3/9/26, 7:15 AM" → "3/9/26")
+            date_part = date.split(",")[0].strip()
+            parts = date_part.split("/")
             if len(parts) == 3:
-                m, d, y = parts
+                d, m, y = parts
+                # Handle 2-digit year
+                if len(y) == 2:
+                    y = "20" + y
                 date = f"{y}-{m.zfill(2)}-{d.zfill(2)}"
 
         if dry_run:
