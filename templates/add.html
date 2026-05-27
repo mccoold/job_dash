@@ -41,9 +41,20 @@
             <label class="form-label">Source URL</label>
             <input type="url" name="source_url" class="form-control" placeholder="https://...">
           </div>
-          <div class="mb-4">
+          <div class="mb-3">
             <label class="form-label">Notes</label>
             <textarea name="notes" class="form-control" rows="3"></textarea>
+          </div>
+          <div class="row g-3 mb-4">
+            <div class="col-md-8">
+              <label class="form-label">Follow-up Activity</label>
+              <input type="text" name="follow_up_activity" class="form-control"
+                     placeholder="e.g. Send thank-you email, Follow up with recruiter">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Followed Up Date</label>
+              <input type="date" name="followed_up_date" class="form-control">
+            </div>
           </div>
           <div class="d-flex gap-2">
             <button type="submit" class="btn btn-primary">Save</button>

@@ -5,7 +5,7 @@
 <div class="row g-3 mb-4">
   {% for s in statuses %}
   <div class="col-6 col-md-4 col-lg-2">
-    <a href="{{ url_for('index', status=s, q=search, view=('week' if group_by_week else '')) }}" class="text-decoration-none">
+    <a href="{{ url_for('index', status=s, q=search, view=view) }}" class="text-decoration-none">
       <div class="card stat-card shadow-sm h-100 {% if status_filter == s %}border border-2 border-{{ status_colors[s] }}{% endif %}">
         <div class="card-body text-center py-3">
           <div class="fs-2 fw-bold text-{{ status_colors[s] }}">{{ counts.get(s, 0) }}</div>
@@ -21,32 +21,34 @@
 <div class="d-flex gap-2 mb-3 flex-wrap align-items-center">
   <form method="GET" action="{{ url_for('index') }}" class="d-flex gap-2 flex-grow-1">
     <input type="hidden" name="status" value="{{ status_filter }}">
-    <input type="hidden" name="view"   value="{{ 'week' if group_by_week else '' }}">
+    <input type="hidden" name="view"   value="{{ view }}">
     <input type="search" name="q" value="{{ search }}" class="form-control"
            placeholder="Search company or role…" style="max-width:320px;">
     <button type="submit" class="btn btn-outline-secondary">Search</button>
     {% if search %}
-    <a href="{{ url_for('index', status=status_filter, view=('week' if group_by_week else '')) }}"
+    <a href="{{ url_for('index', status=status_filter, view=view) }}"
        class="btn btn-outline-danger">Clear</a>
     {% endif %}
   </form>
 
   <div class="btn-group ms-auto">
-    <a href="{{ url_for('index', status=status_filter, q=search) }}"
-       class="btn btn-sm btn-outline-secondary {% if not group_by_week %}active{% endif %}">List</a>
+    <a href="{{ url_for('index', status=status_filter, q=search, view='list') }}"
+       class="btn btn-sm btn-outline-secondary {% if view == 'list' %}active{% endif %}">List</a>
     <a href="{{ url_for('index', status=status_filter, q=search, view='week') }}"
-       class="btn btn-sm btn-outline-secondary {% if group_by_week %}active{% endif %}">By week</a>
+       class="btn btn-sm btn-outline-secondary {% if view == 'week' %}active{% endif %}">Application week</a>
+    <a href="{{ url_for('index', status=status_filter, q=search, view='activity') }}"
+       class="btn btn-sm btn-outline-secondary {% if view == 'activity' %}active{% endif %}">Last activity week</a>
   </div>
 </div>
 
 <!-- Result count -->
 <div class="mb-2 text-muted small">
   {{ apps|length }} application{{ 's' if apps|length != 1 }}
-  {% if status_filter %} · <a href="{{ url_for('index', q=search, view=('week' if group_by_week else '')) }}">clear status filter</a>{% endif %}
+  {% if status_filter %} · <a href="{{ url_for('index', q=search, view=view) }}">clear status filter</a>{% endif %}
 </div>
 
-<!-- Application table (list view) -->
-{% if not group_by_week %}
+<!-- List view -->
+{% if view == 'list' %}
   {% if apps %}
   <div class="card shadow-sm">
     <div class="table-responsive">
@@ -85,7 +87,7 @@
   </div>
   {% endif %}
 
-<!-- Week grouped view -->
+<!-- Application week / Last activity week grouped views -->
 {% else %}
   {% if weeks %}
     {% for week_label, week_apps in weeks %}
@@ -95,13 +97,22 @@
     <div class="card shadow-sm mb-3">
       <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Company</th>
+              <th>Role</th>
+              <th>Status</th>
+              <th>{{ 'Applied' if view == 'week' else 'Last updated' }}</th>
+              <th></th>
+            </tr>
+          </thead>
           <tbody>
             {% for a in week_apps %}
             <tr>
               <td class="fw-semibold">{{ a.company }}</td>
               <td class="text-muted">{{ a.role }}</td>
               <td><span class="badge bg-{{ status_colors[a.status] }}">{{ a.status }}</span></td>
-              <td class="text-muted small">{{ a.date_applied | fmtdate }}</td>
+              <td class="text-muted small">{{ (a.date_applied if view == 'week' else a.last_updated) | fmtdate }}</td>
               <td class="text-end">
                 <a href="{{ url_for('detail', app_id=a.id) }}" class="btn btn-sm btn-outline-secondary">View</a>
               </td>

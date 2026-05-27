@@ -57,7 +57,7 @@ GRAPH_ENDPOINT = "https://graph.microsoft.com/v1.0"
 TOKEN_CACHE    = Path(__file__).parent / "token_cache.json"
 PAGE_SIZE      = 50
 
-VALID_STATUSES = ["applied", "screening", "interview", "offer", "rejected", "withdrawn", "network conversation"]
+VALID_STATUSES = ["applied", "screening", "interview", "offer", "rejected", "withdrawn", "network conversation", "expired"]
 
 # ---------------------------------------------------------------------------
 # Claude AI classification
@@ -82,6 +82,7 @@ Valid statuses:
 - rejected: the application was declined or not moving forward
 - withdrawn: the candidate withdrew their application
 - network conversation: an informal networking chat or coffee chat, not a formal application
+- expired: the job posting closed or the application window passed with no response
 
 Respond with JSON only, no explanation:
 {
@@ -309,6 +310,8 @@ def process(dry_run: bool = False, weeks_back: int = 3):
         "glassdoor.com", "ziprecruiter.com", "monster.com", "careerbuilder.com",
         "simplyhired.com", "jobcase.com", "snagajob.com", "lensa.com",
         "talent.com", "builtin.com", "wellfound.com", "levels.fyi",
+        # Promotional / non-job emails with job-like language
+        "email.enterprise.com", "enterprise.com",
     ]
 
     # Pre-filter keywords before sending to Claude (saves API calls)
@@ -414,7 +417,8 @@ def process(dry_run: bool = False, weeks_back: int = 3):
             if status:
                 db.upsert_application_status(app_id, status, source="email",
                                              snippet=(subject + " " + body)[:200],
-                                             email_date=received)
+                                             email_date=received,
+                                             override_date=received)
                 print(f"  [matched] application id={app_id} → {status}")
         elif company:
             # Create application even if role is unknown
@@ -425,6 +429,7 @@ def process(dry_run: bool = False, weeks_back: int = 3):
                 date_applied=received[:10] if received else None,
                 status=status or "applied",
                 notes=f"Auto-created from email: {subject[:100]}",
+                timestamp=received,
             )
             print(f"  [created] application id={app_id}  {company} — {role or 'Unknown Role'} ({status or 'applied'})")
         else:

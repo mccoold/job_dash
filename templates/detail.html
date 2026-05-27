@@ -12,13 +12,19 @@
       <div class="card-body">
         <table class="table table-sm mb-0">
           <tr><th class="text-muted w-35">Source</th><td>{{ app.source }}</td></tr>
-          <tr><th class="text-muted">Applied</th><td>{{ app.date_applied or '—' }}</td></tr>
-          <tr><th class="text-muted">Last updated</th><td>{{ app.last_updated[:19] }}</td></tr>
+          <tr><th class="text-muted">Applied</th><td>{{ app.date_applied | fmtdate }}</td></tr>
+          <tr><th class="text-muted">Last updated</th><td>{{ app.last_updated | fmtdate }}</td></tr>
           {% if app.source_url %}
           <tr><th class="text-muted">URL</th><td><a href="{{ app.source_url }}" target="_blank">{{ app.source_url[:60] }}…</a></td></tr>
           {% endif %}
           {% if app.notes %}
           <tr><th class="text-muted">Notes</th><td>{{ app.notes }}</td></tr>
+          {% endif %}
+          {% if app.follow_up_activity %}
+          <tr><th class="text-muted">Follow-up</th><td>{{ app.follow_up_activity }}</td></tr>
+          {% endif %}
+          {% if app.followed_up_date %}
+          <tr><th class="text-muted">Followed up</th><td>{{ app.followed_up_date | fmtdate }}</td></tr>
           {% endif %}
         </table>
       </div>
@@ -31,6 +37,16 @@
         <form method="POST" action="{{ url_for('update', app_id=app.id) }}">
           <div class="row g-3 mb-3">
             <div class="col">
+              <label class="form-label">Company</label>
+              <input type="text" name="company" class="form-control" value="{{ app.company }}" required>
+            </div>
+            <div class="col">
+              <label class="form-label">Role</label>
+              <input type="text" name="role" class="form-control" value="{{ app.role }}" required>
+            </div>
+          </div>
+          <div class="row g-3 mb-3">
+            <div class="col">
               <label class="form-label">New Status</label>
               <select name="status" class="form-select">
                 {% for s in statuses %}
@@ -38,10 +54,32 @@
                 {% endfor %}
               </select>
             </div>
+            <div class="col">
+              <label class="form-label">Date of Change</label>
+              <input type="date" name="change_date" class="form-control" value="{{ today }}">
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Application URL</label>
+            <input type="url" name="source_url" class="form-control"
+                   placeholder="https://..." value="{{ app.source_url or '' }}">
           </div>
           <div class="mb-3">
             <label class="form-label">Notes</label>
             <textarea name="notes" class="form-control" rows="2">{{ app.notes or '' }}</textarea>
+          </div>
+          <div class="row g-3 mb-3">
+            <div class="col-md-8">
+              <label class="form-label">Follow-up Activity</label>
+              <input type="text" name="follow_up_activity" class="form-control"
+                     placeholder="e.g. Send thank-you email, Follow up with recruiter"
+                     value="{{ app.follow_up_activity or '' }}">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Followed Up Date</label>
+              <input type="date" name="followed_up_date" class="form-control"
+                     value="{{ app.followed_up_date or '' }}">
+            </div>
           </div>
           <div class="d-flex gap-2">
             <button type="submit" class="btn btn-primary">Save</button>
@@ -60,33 +98,99 @@
     </div>
   </div>
 
-  <!-- Right: status history -->
+  <!-- Right: status timeline -->
   <div class="col-md-5">
     <div class="card shadow-sm">
-      <div class="card-header bg-white fw-semibold">Status History</div>
-      <div class="card-body p-0">
+      <div class="card-header bg-white fw-semibold">Status Timeline</div>
+      <div class="card-body">
         {% if history %}
-        <ul class="list-group list-group-flush">
-          {% for h in history %}
-          <li class="list-group-item">
-            <div class="d-flex justify-content-between">
-              <div>
-                <span class="badge bg-secondary me-1">{{ h.old_status or '—' }}</span>
-                <span class="text-muted">→</span>
-                <span class="badge bg-{{ status_colors[h.new_status] }} ms-1">{{ h.new_status }}</span>
-              </div>
-              <small class="text-muted">{{ h.changed_at[:16] }}</small>
+        <div class="timeline">
+          <!-- Current status as the top entry -->
+          <div class="timeline-item">
+            <div class="timeline-dot bg-{{ status_colors[app.status] }}"></div>
+            <div class="timeline-content">
+              <span class="badge bg-{{ status_colors[app.status] }} mb-1">{{ app.status }}</span>
+              <div class="small text-muted">{{ app.last_updated | fmtdate }}</div>
+              <div class="small text-muted fst-italic">current status</div>
             </div>
-            {% if h.source %}<div class="small text-muted mt-1">via {{ h.source }}</div>{% endif %}
-          </li>
+          </div>
+
+          {% for h in history %}
+          <div class="timeline-item">
+            <div class="timeline-dot bg-{{ status_colors.get(h.old_status, 'secondary') }}"></div>
+            <div class="timeline-content">
+              <div class="d-flex align-items-center gap-2 mb-1">
+                <span class="badge bg-{{ status_colors.get(h.old_status, 'secondary') }}">{{ h.old_status or '(start)' }}</span>
+                <span class="text-muted small">→</span>
+                <span class="badge bg-{{ status_colors[h.new_status] }}">{{ h.new_status }}</span>
+              </div>
+              <div class="small text-muted">{{ h.changed_at | fmtdate }}</div>
+              {% if h.source %}
+              <div class="small text-muted fst-italic">via {{ h.source }}</div>
+              {% endif %}
+              {% if h.snippet %}
+              <div class="small text-muted mt-1 border-start ps-2" style="border-color:#dee2e6!important">
+                {{ h.snippet[:120] }}{% if h.snippet|length > 120 %}…{% endif %}
+              </div>
+              {% endif %}
+            </div>
+          </div>
           {% endfor %}
-        </ul>
+
+          <!-- Applied date as the bottom anchor -->
+          {% if app.date_applied %}
+          <div class="timeline-item timeline-item-last">
+            <div class="timeline-dot bg-light border"></div>
+            <div class="timeline-content">
+              <div class="small fw-semibold text-muted">Applied</div>
+              <div class="small text-muted">{{ app.date_applied | fmtdate }}</div>
+            </div>
+          </div>
+          {% endif %}
+        </div>
+
         {% else %}
-        <p class="text-muted text-center py-4 mb-0">No status changes yet.</p>
+        <!-- No history yet — just show applied date -->
+        <div class="timeline">
+          <div class="timeline-item timeline-item-last">
+            <div class="timeline-dot bg-{{ status_colors[app.status] }}"></div>
+            <div class="timeline-content">
+              <span class="badge bg-{{ status_colors[app.status] }} mb-1">{{ app.status }}</span>
+              <div class="small text-muted">{{ app.date_applied | fmtdate }}</div>
+              <div class="small text-muted fst-italic">no status changes yet</div>
+            </div>
+          </div>
+        </div>
         {% endif %}
       </div>
     </div>
   </div>
 </div>
+
+<style>
+.timeline { position: relative; padding-left: 1.5rem; }
+.timeline::before {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  background: #dee2e6;
+}
+.timeline-item { position: relative; padding-bottom: 1.25rem; }
+.timeline-item-last { padding-bottom: 0; }
+.timeline-dot {
+  position: absolute;
+  left: -1.5rem;
+  top: 4px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 2px #dee2e6;
+}
+.timeline-content { padding-left: 0.5rem; }
+</style>
 
 {% endblock %}

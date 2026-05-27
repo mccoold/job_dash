@@ -17,7 +17,7 @@ def fmtdate(value: str | None) -> str:
     d = _parse_date(value)
     return d.strftime("%b %d, %Y") if d else (value or "—")
 
-STATUSES = ["applied", "screening", "interview", "offer", "rejected", "withdrawn", "network conversation"]
+STATUSES = ["applied", "screening", "interview", "offer", "rejected", "withdrawn", "network conversation", "expired"]
 SOURCES  = ["linkedin", "indeed", "email", "manual"]
 
 STATUS_COLORS = {
@@ -28,6 +28,7 @@ STATUS_COLORS = {
     "rejected":             "danger",
     "withdrawn":            "secondary",
     "network conversation": "dark",
+    "expired":             "secondary",
 }
 
 
@@ -82,7 +83,7 @@ def _week_sort_key(date_str: str | None) -> str:
 def index():
     status_filter = request.args.get("status", "")
     search        = request.args.get("q", "").strip()
-    group_by_week = request.args.get("view") == "week"
+    view          = request.args.get("view", "list")  # list | week | activity
 
     apps = db.get_all_applications()
 
@@ -95,27 +96,34 @@ def index():
     counts = db.get_status_counts()
 
     weeks = None
-    if group_by_week:
+    if view == "week":
         apps_sorted = sorted(apps, key=lambda a: _week_sort_key(a["date_applied"]), reverse=True)
         weeks = []
         for key, group in groupby(apps_sorted, key=lambda a: _week_label(a["date_applied"])):
             weeks.append((key, list(group)))
+    elif view == "activity":
+        apps_sorted = sorted(apps, key=lambda a: _week_sort_key(a["last_updated"]), reverse=True)
+        weeks = []
+        for key, group in groupby(apps_sorted, key=lambda a: _week_label(a["last_updated"])):
+            weeks.append((key, list(group)))
 
     return render_template("index.html", apps=apps, counts=counts,
                            status_filter=status_filter, search=search,
-                           group_by_week=group_by_week, weeks=weeks)
+                           view=view, weeks=weeks)
 
 
 @app.route("/add", methods=["GET", "POST"])
 def add():
     if request.method == "POST":
-        company  = request.form["company"].strip()
-        role     = request.form["role"].strip()
-        source   = request.form["source"]
-        status   = request.form["status"]
-        applied  = request.form.get("date_applied") or date.today().isoformat()
-        url      = request.form.get("source_url", "").strip() or None
-        notes    = request.form.get("notes", "").strip() or None
+        company            = request.form["company"].strip()
+        role               = request.form["role"].strip()
+        source             = request.form["source"]
+        status             = request.form["status"]
+        applied            = request.form.get("date_applied") or date.today().isoformat()
+        url                = request.form.get("source_url", "").strip() or None
+        notes              = request.form.get("notes", "").strip() or None
+        follow_up_activity = request.form.get("follow_up_activity", "").strip() or None
+        followed_up_date   = request.form.get("followed_up_date", "").strip() or None
 
         if not company or not role:
             flash("Company and role are required.", "danger")
@@ -125,6 +133,8 @@ def add():
             company=company, role=role, source=source,
             date_applied=applied, status=status,
             source_url=url, notes=notes,
+            follow_up_activity=follow_up_activity,
+            followed_up_date=followed_up_date,
         )
         tag = "Added" if is_new else "Updated"
         flash(f"{tag}: {company} — {role}", "success")
@@ -145,13 +155,20 @@ def detail(app_id):
             "SELECT * FROM status_history WHERE application_id=? ORDER BY changed_at DESC",
             (app_id,),
         ).fetchall()]
-    return render_template("detail.html", app=application, history=history, sources=SOURCES)
+    return render_template("detail.html", app=application, history=history,
+                           sources=SOURCES, today=date.today().isoformat())
 
 
 @app.route("/application/<int:app_id>/update", methods=["POST"])
 def update(app_id):
-    new_status = request.form["status"]
-    notes      = request.form.get("notes", "").strip() or None
+    new_status         = request.form["status"]
+    new_company        = request.form.get("company", "").strip() or None
+    new_role           = request.form.get("role", "").strip() or None
+    notes              = request.form.get("notes", "").strip() or None
+    change_date        = request.form.get("change_date", "").strip() or date.today().isoformat()
+    source_url         = request.form.get("source_url", "").strip() or None
+    follow_up_activity = request.form.get("follow_up_activity", "").strip() or None
+    followed_up_date   = request.form.get("followed_up_date", "").strip() or None
 
     with db.get_conn() as conn:
         row = conn.execute("SELECT * FROM applications WHERE id=?", (app_id,)).fetchone()
@@ -160,13 +177,29 @@ def update(app_id):
             return redirect(url_for("index"))
         app_data = dict(row)
 
-    db.upsert_application(
-        company=app_data["company"], role=app_data["role"],
-        source=app_data["source"], date_applied=app_data["date_applied"],
-        status=new_status,
-        source_url=app_data["source_url"],
-        notes=notes if notes is not None else app_data["notes"],
-    )
+    # Log status change with the user-supplied date
+    if app_data["status"] != new_status:
+        db.upsert_application_status(
+            app_id=app_id,
+            new_status=new_status,
+            source="manual",
+            email_date=change_date,
+            override_date=change_date,
+        )
+
+    # Update editable fields
+    with db.get_conn() as conn:
+        conn.execute(
+            """UPDATE applications
+               SET company=?, role=?, notes=?, source_url=?,
+                   follow_up_activity=?, followed_up_date=?
+               WHERE id=?""",
+            (new_company or app_data["company"],
+             new_role    or app_data["role"],
+             notes, source_url,
+             follow_up_activity, followed_up_date, app_id)
+        )
+
     flash("Application updated.", "success")
     return redirect(url_for("detail", app_id=app_id))
 
@@ -179,6 +212,44 @@ def delete(app_id):
         conn.execute("DELETE FROM applications WHERE id=?", (app_id,))
     flash("Application deleted.", "success")
     return redirect(url_for("index"))
+
+
+@app.route("/recruiting")
+def recruiting():
+    priority_filter = request.args.get("status", "all")
+    listings = db.get_saved_listings(priority=priority_filter if priority_filter != "all" else None)
+    return render_template("recruiting.html", listings=listings, status_filter=priority_filter)
+
+
+@app.route("/recruiting/add", methods=["POST"])
+def recruiting_add():
+    url      = request.form.get("url", "").strip()
+    company  = request.form.get("company", "").strip() or None
+    role     = request.form.get("role", "").strip() or None
+    notes    = request.form.get("notes", "").strip() or None
+    priority = request.form.get("priority", "medium")
+
+    if not url:
+        flash("URL is required.", "danger")
+        return redirect(url_for("recruiting"))
+
+    db.add_saved_listing(url=url, company=company, role=role, notes=notes, priority=priority)
+    flash("Listing saved.", "success")
+    return redirect(url_for("recruiting"))
+
+
+@app.route("/recruiting/<int:listing_id>/status", methods=["POST"])
+def recruiting_status(listing_id):
+    status = request.form.get("status")
+    db.update_saved_listing_status(listing_id, status)
+    return redirect(url_for("recruiting"))
+
+
+@app.route("/recruiting/<int:listing_id>/delete", methods=["POST"])
+def recruiting_delete(listing_id):
+    db.delete_saved_listing(listing_id)
+    flash("Listing removed.", "success")
+    return redirect(url_for("recruiting"))
 
 
 if __name__ == "__main__":
